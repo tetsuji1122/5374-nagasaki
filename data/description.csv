@@ -1,5 +1,6 @@
 label,sublabel,description,styles,bgcolor
-燃やさないごみ,,,img/moyasanai02.svg,#733b96
-資源,,,img/shigen02.svg,#77ae1f
-燃やすごみ,,,img/moyasu02.svg,#ea3b13
-びん,,,img/bin02.svg,#2dc7aa
+燃やせるごみ,,,img/moyaseru02.svg,#ea3b13
+燃やせないごみ,,,img/moyasenai02.svg,#733b96
+資源ごみ,,,img/shigengomi02.svg,#77ae1f
+プラスチックごみ,,,img/plastic02.svg,#ff9f37
+古紙,,,img/koshi02.svg,#13c4e1
