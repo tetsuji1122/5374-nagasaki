@@ -7,6 +7,7 @@ var AreaModel = function() {
   this.label;
   this.centerName;
   this.center;
+  this.exceptions = new Array();
   this.trash = new Array();
   /**
   各ゴミのカテゴリに対して、最も直近の日付を計算します。
@@ -39,6 +40,22 @@ var AreaModel = function() {
     for (var i in center_data) {
       if (this.centerName == center_data[i].name) {
         this.center = center_data[i];
+      }
+    }
+  }
+  /**
+    例外日（追加収集日。年末年始の前倒しなど）を登録します。
+    センター名が一致するものだけを保持します。
+    センター名が空のエリアには適用しません。
+  */
+  this.setException = function(exception_data) {
+    this.exceptions = new Array();
+    if (!this.centerName) {
+      return;
+    }
+    for (var i in exception_data) {
+      if (this.centerName == exception_data[i].centerName) {
+        this.exceptions.push(exception_data[i]);
       }
     }
   }
@@ -241,6 +258,43 @@ var TrashModel = function(_lable, _cell, remarks) {
           }
         }
       }
+      //例外日（追加収集日）の対応。data/exception.csv で指定された日を追加する。
+      //対象は、このごみの収集曜日に ex.weekday（単独の曜日1文字）が含まれる場合のみ。
+      var exceptions = areaObj.exceptions || [];
+      for (var e = 0; e < exceptions.length; e++) {
+        var ex = exceptions[e];
+        if (ex.label != this.label || !ex.date) {
+          continue;
+        }
+        var matchWeekday = false;
+        for (var k in day_mix) {
+          if (day_mix[k].length == 1 && day_mix[k] == ex.weekday) {
+            matchWeekday = true;
+          }
+        }
+        if (!matchWeekday) {
+          continue;
+        }
+        //収集が無い月は追加しない
+        if (this.mflag[ex.date.getMonth()] == 0) {
+          continue;
+        }
+        //休止期間内の日は追加しない
+        if (areaObj.isBlankDay(ex.date)) {
+          continue;
+        }
+        //既に同じ日があれば追加しない
+        var duplicated = false;
+        for (var m = 0; m < day_list.length; m++) {
+          if (day_list[m].getTime() == ex.date.getTime()) {
+            duplicated = true;
+            break;
+          }
+        }
+        if (!duplicated) {
+          day_list.push(new Date(ex.date.getTime()));
+        }
+      }
       /****ASS****/
     } else if (this.regularFlg == 2) {
       // 隔週回収の場合は、basedateに指定初回日付をセット
@@ -323,6 +377,18 @@ var CenterModel = function(row) {
   this.name = row[0];
   this.startDate = getDay(row, 1);
   this.endDate = getDay(row, 2);
+}
+/**
+例外日（追加収集日）のデータを管理します。
+exception.csvのモデルです。
+列：センター,ごみ種別,対象曜日,追加日(YYYY/M/D)
+*/
+var ExceptionModel = function(row) {
+  this.centerName = row[0];
+  this.label = row[1];
+  this.weekday = row[2];
+  var tmp = (row[3] || "").split("/");
+  this.date = tmp.length == 3 ? new Date(tmp[0], tmp[1] - 1, tmp[2]) : null;
 }
 /**
 * ゴミのカテゴリを管理するクラスです。
@@ -434,6 +500,12 @@ $(function() {
           var area = areaModels[i];
           area.setCenter(center_data);
         };
+        //例外日（追加収集日）を読み込み、各地域に割り当てます。
+        //exception.csv が無い場合や空の場合は、例外日なしとして続行します。
+        loadExceptionData(function(exception_data) {
+        for (var i in areaModels) {
+          areaModels[i].setException(exception_data);
+        };
         //エリアとゴミ処理センターを対応後に、表示のリストを生成する。
         //ListメニューのHTML作成
         var selected_name = getSelectedAreaName();
@@ -454,7 +526,27 @@ $(function() {
         //HTMLへの適応
         area_select_form.html(select_html);
         area_select_form.change();
+        });
       });
+    });
+  }
+
+  /**
+   * data/exception.csv を読み込みます。
+   * ファイルが存在しない・読み込めない場合も、空の配列でコールバックします。
+   */
+  function loadExceptionData(cb) {
+    $.get("data/exception.csv", function(csvdata) {
+      var ret = new Array();
+      var line = csvdata.replace(/\r/gm, "").split("\n");
+      //1行目はヘッダなのでスキップします。空行も無視します。
+      for (var i = 1; i < line.length; i++) {
+        if (line[i].length == 0) continue;
+        ret.push(new ExceptionModel(line[i].split(",")));
+      }
+      cb(ret);
+    }, "text").fail(function() {
+      cb(new Array());
     });
   }
 
